@@ -2,158 +2,87 @@
 require 'partials/auth.php';
 require_role('admin');
 require 'db.php';
+require 'partials/sales.php';
 
-$year = isset($_GET['year']) ? intval($_GET['year']) : date('Y');
-$month = isset($_GET['month']) ? intval($_GET['month']) : date('n');
-
-$sql = "SELECT product, SUM(amount) AS total_amount
-        FROM sales
-        WHERE year = ? AND month = ?
-        GROUP BY product
-        ORDER BY total_amount DESC";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("ii", $year, $month);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$products = [];
-$amounts = [];
-
-while ($row = $result->fetch_assoc()) {
-    $products[] = $row['product'];
-    $amounts[] = $row['total_amount'];
+$selected_year = isset($_GET['year']) ? intval($_GET['year']) : (int) date('Y');
+$month = intval($_GET['month'] ?? 0);
+if ($month < 1 || $month > 12) {
+    $month = (int) date('n');
 }
-
-$thaiMonths = [
-    1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม',
-    4 => 'เมษายน', 5 => 'พฤษภาคม', 6 => 'มิถุนายน',
-    7 => 'กรกฎาคม', 8 => 'สิงหาคม', 9 => 'กันยายน',
-    10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม'
-];
-
-$monthName = $thaiMonths[$month] ?? 'ไม่ระบุ';
-$totalAmount = array_sum($amounts);
-
-$stmt->close();
+$years = sales_years($conn, $selected_year);
+$by_month = monthly_totals($conn, $selected_year);
+$products = product_months($conn, $selected_year);
 $conn->close();
+
+$list = [];
+foreach (array_keys($products) as $rank => $name) {
+    if (isset($products[$name][$month])) { // สีตามอันดับทั้งปี ให้ตรงกับหน้าภาพรวมและหน้าสินค้า
+        $list[] = ['name' => $name, 'total' => $products[$name][$month], 'color' => product_color($rank, count($products))];
+    }
+}
+usort($list, fn($a, $b) => $b['total'] <=> $a['total']);
+$total = array_sum(array_column($list, 'total'));
+$max = max(1, $list[0]['total'] ?? 0);
+
+$title = 'ยอดขายเดือน' . MONTHS_FULL[$month] . " $selected_year";
+$page_title = $title;
+$nav_active = 'dashboard.php';
 ?>
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ยอดขายสินค้าประจำเดือน</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        /* ทำให้ตาราง scroll ในหน้าจอเล็ก */
-        .table-responsive {
-            overflow-x: auto;
-        }
-        canvas {
-            max-width: 100% !important;
-            height: auto !important;
-        }
-    </style>
+<?php include 'partials/head.php'; ?>
+<style>
+main{gap:18px}.card{padding:24px}.card h2{font-size:20px;line-height:1.4}
+.nm{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.nm i{flex:none;width:12px;height:12px;border-radius:4px}
+.sh{display:flex;align-items:center;gap:12px}.sh>span{flex:1;height:14px;border-radius:4px;background:var(--seg)}.sh i{display:block;height:14px;border-radius:4px}.sh b{width:48px;text-align:right;font-weight:400}
+.team .r{text-align:right;font-weight:600}
+</style>
 </head>
-<body class="bg-light">
-
-<div class="container py-4">
-
-    <!-- ปุ่มกลับ -->
-    <div class="mb-3">
-        <a href="javascript:history.back()" class="btn btn-outline-secondary">
-            ← กลับ
-        </a>
-    </div>
-
-   <!-- กราฟยอดขาย -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-header text-white d-flex justify-content-between align-items-center flex-wrap" style="background-color:#1d1ca1;">
-            <h5 class="mb-0">ยอดขายสินค้าทั้งหมด เดือน <?= $monthName ?> ปี <?= $year ?></h5>
-            <h4 class="fw-bold"><?= number_format($totalAmount) ?> บาท</h4>
-        </div>
-        <div class="card-body" style="height: 500px;">
-            <canvas id="salesChart"></canvas>
-        </div>
-    </div>
-
-
-    <!-- ตารางยอดขาย -->
-    <div class="card shadow-sm">
-        <div class="card-header bg-secondary text-white">
-            <h5 class="mb-0">ตารางข้อมูลยอดขาย</h5>
-        </div>
-        <div class="card-body p-0 table-responsive">
-            <table class="table table-striped table-bordered mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>สินค้า</th>
-                        <th class="text-end">ยอดขาย (บาท)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (!empty($products)): ?>
-                        <?php foreach ($products as $index => $product): ?>
-                            <tr>
-                                <td><?= htmlspecialchars($product) ?></td>
-                                <td class="text-end"><?= number_format($amounts[$index]) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <tr>
-                            <td colspan="2" class="text-center text-muted">ไม่มีข้อมูล</td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
+<body>
+<?php include 'partials/nav.php'; ?>
+<main>
+<a href="dashboard.php?year=<?= $selected_year ?>" style="align-self:flex-start;display:flex;align-items:center;min-height:44px">กลับไปหน้าภาพรวม</a>
+<div class="hd" style="gap:12px">
+    <div><h1><?= $title ?></h1><div class="num" style="color:var(--mut)"><?= $list ? 'รวม ' . number_format($total, 2) . ' บาท' : 'ไม่มีข้อมูล' ?></div></div>
+    <form method="get" style="padding:0!important">
+        <input type="hidden" name="month" value="<?= $month ?>">
+        <label style="display:flex;align-items:center;gap:10px">ปี
+            <select name="year" class="sel" onchange="this.form.submit()">
+                <?php foreach ($years as $y): ?>
+                <option<?= $y === $selected_year ? ' selected' : '' ?>><?= $y ?></option>
+                <?php endforeach; ?>
+            </select></label>
+        <noscript><button class="btn">ดู</button></noscript>
+    </form>
 </div>
 
-<script>
-const ctx = document.getElementById('salesChart').getContext('2d');
-const productLabels = <?= json_encode($products, JSON_UNESCAPED_UNICODE) ?>;
-const productAmounts = <?= json_encode($amounts, JSON_NUMERIC_CHECK) ?>;
-const colors = productLabels.map((p, i) => `hsl(${(i * 360 / productLabels.length)}, 50%, 80%)`);
-const borderColors = productLabels.map((p, i) => `hsl(${(i * 360 / productLabels.length)}, 50%, 70%)`);
+<nav aria-label="เลือกเดือน" class="ms num">
+<?php foreach (MONTHS_SHORT as $m => $name): ?>
+    <a href="?year=<?= $selected_year ?>&amp;month=<?= $m ?>" class="<?= isset($by_month[$m]) ? '' : 'none' ?>"<?= $m === $month ? ' aria-current="true"' : '' ?>><b><?= $name ?></b><span><?= isset($by_month[$m]) ? millions($by_month[$m]) . ' ล้าน' : 'ไม่มีข้อมูล' ?></span></a>
+<?php endforeach; ?>
+</nav>
 
-new Chart(ctx, {
-    type: 'bar',
-    data: {
-        labels: productLabels,
-        datasets: [{
-            label: 'ยอดขาย (บาท)',
-            data: productAmounts,
-            backgroundColor: colors,
-            borderColor: borderColors,
-            borderWidth: 1
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: { display: false },
-            tooltip: {
-                callbacks: {
-                    label: ctx => ctx.parsed.y.toLocaleString('th-TH') + ' บาท'
-                }
-            }
-        },
-        scales: {
-            y: {
-                beginAtZero: true,
-                ticks: {
-                    callback: value => value.toLocaleString('th-TH') + ' บาท'
-                }
-            }
-        }
-    }
-});
-</script>
-
+<section class="card">
+<?php if ($list): ?>
+    <div><h2>ยอดขายตามสินค้า</h2><div class="sub"><?= count($list) ?> รายการ เรียงจากขายได้มากไปน้อย</div></div>
+    <table class="t tm team">
+        <thead><tr><th scope="col" style="width:28%">สินค้า</th><th scope="col" style="width:20%;text-align:right">ยอดขาย (บาท)</th><th scope="col">สัดส่วนในเดือน</th></tr></thead>
+        <tbody>
+        <?php foreach ($list as $p): ?>
+        <tr>
+            <th scope="row"><span class="nm"><i style="background:<?= $p['color'] ?>"></i><?= h($p['name']) ?></span></th>
+            <td class="r"><?= number_format($p['total'], 2) ?></td>
+            <td><span class="sh"><span><i style="width:<?= round(max(0, $p['total'] / $max * 100), 2) ?>%;background:<?= $p['color'] ?>"></i></span><b><?= number_format($total > 0 ? $p['total'] / $total * 100 : 0, 1) ?>%</b></span></td>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><th scope="row" style="font-weight:600">รวม <?= count($list) ?> รายการ</th><td class="r"><?= number_format($total, 2) ?></td><td></td></tr></tfoot>
+    </table>
+<?php else: ?>
+    <h2>ไม่มีข้อมูลยอดขายเดือน<?= MONTHS_FULL[$month] ?> <?= $selected_year ?></h2>
+<?php endif; ?>
+</section>
+</main>
 </body>
 </html>

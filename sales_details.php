@@ -116,11 +116,6 @@ $nav_active = 'manage_users.php';
 <style>
 main{gap:18px}.row{gap:18px}
 .card{padding:24px}.card h2{font-size:20px;line-height:1.4}
-.ms{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px}
-.ms a{display:block;box-sizing:border-box;min-height:62px;padding:8px 4px 5px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;line-height:1.3}
-.ms a.none{border-color:var(--wl);background:var(--wb);color:var(--wt)}
-.ms a[aria-current]{border-color:var(--acc);background:var(--acc);color:#fff}
-.ms b{display:block;font-weight:600}.ms span{display:block;font-size:13px}
 .ent input{width:20px;height:20px;accent-color:#6A3FE0}
 .ent .r{text-align:right}.ent .nm{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.ent .nm i{flex:none;width:12px;height:12px;border-radius:4px}
 .ent .sh{display:flex;align-items:center;gap:12px}.ent .sh>span{flex:1;height:8px;border-radius:4px;background:var(--seg)}.ent .sh i{display:block;height:8px;border-radius:4px}.ent .sh b{width:48px;text-align:right;font-weight:400}
