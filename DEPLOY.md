@@ -59,7 +59,7 @@ ALTER TABLE users MODIFY password VARCHAR(255) NOT NULL;
 อัปจาก `public_html` ในเครื่องไป `DOMAIN/public_html` **เฉพาะรายการนี้** ตามลำดับ เพื่อไม่ให้หน้าใหม่เรียกไฟล์ที่ยังไม่มา
 
 1. โฟลเดอร์และไฟล์ที่ใช้ร่วมกัน
-   - `partials/` ทั้งโฟลเดอร์: `auth.php`, `head.php`, `nav.php`, `sales.php`
+   - `partials/` ทั้งโฟลเดอร์: `auth.php`, `head.php`, `nav.php`, `sales.php`, `year_chart.php`
    - `css/theme.css`
    - `js/charts.js`, `js/theme.js`
 2. หน้าเว็บ
@@ -67,7 +67,6 @@ ALTER TABLE users MODIFY password VARCHAR(255) NOT NULL;
    - `manage_users.php`, `manage_sales.php`, `sales_details.php`, `import_excel.php`
    - `employee_dashboard.php`, `view_sales.php`, `sales_details_by_year.php`
    - `employee_products_sales.php`, `sales_all_years.php`, `sales_by_month.php`, `sales_by_month_ss.php`
-   - `topnavbar.php`
 3. `tools/hash_passwords.php` และ `tools/set_admin_password.php` ไปที่ `DOMAIN/tools/` (ข้าง `public_html` ไม่ใช่ข้างใน)
 
 ห้ามอัป: `db.php`, `design-handoff/`, `tests/`, `.git/` และไฟล์ `.sql` ทุกไฟล์
@@ -76,6 +75,7 @@ ALTER TABLE users MODIFY password VARCHAR(255) NOT NULL;
 
 การอัปทับไม่ได้ลบไฟล์พวกนี้ ต้องลบเอง บางไฟล์แก้ข้อมูลได้โดยไม่ต้องล็อกอิน
 
+- [ ] `public_html/topnavbar.php`
 - [ ] `public_html/add_user.php`
 - [ ] `public_html/edit_user.php`
 - [ ] `public_html/delete_user.php`
