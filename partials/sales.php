@@ -59,7 +59,7 @@ function clean_sale($month, $product, $amount): array|string
         return 'เดือนไม่ถูกต้อง';
     }
     $m = (int) $m;
-    $product = strtoupper(preg_replace('/\s+/u', ' ', trim((string) $product)) ?? '');
+    $product = strtoupper(trim(preg_replace(['/\s*ๆ/u', '/\s+/u'], [' ๆ', ' '], (string) $product) ?? '')); // "อื่นๆ" กับ "อื่น ๆ" ต้องเป็นสินค้าเดียวกัน
     if ($product === '') {
         return 'ไม่มีชื่อสินค้า';
     }
