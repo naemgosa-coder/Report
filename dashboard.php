@@ -1,617 +1,329 @@
 <?php
-session_start();
-include 'db.php';
+require 'partials/auth.php';
+require_role('admin');
+require 'db.php';
+require 'partials/sales.php';
 
-// ตรวจสอบการเข้าสู่ระบบ
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit();
+$selected_year = isset($_GET['year']) ? intval($_GET['year']) : (int) date("Y");
+$prev_year = $selected_year - 1;
+
+$years = array_map('intval', array_column($conn->query("SELECT DISTINCT year FROM sales ORDER BY year DESC")->fetch_all(MYSQLI_ASSOC), 'year'));
+if (!in_array($selected_year, $years, true)) {
+    $years[] = $selected_year;
+    rsort($years);
 }
 
-// รับค่าปีที่เลือก หรือใช้ปีปัจจุบัน
-$selected_year = isset($_GET['year']) ? intval($_GET['year']) : date("Y");
-$current_year = date("Y");
+$now = monthly_totals($conn, $selected_year);
+$before = monthly_totals($conn, $prev_year);
+$total = array_sum($now);
 
-// ดึงปีที่มีในฐานข้อมูล
-$year_result = $conn->query("SELECT DISTINCT year FROM sales ORDER BY year DESC");
-$years = [];
-while ($row = $year_result->fetch_assoc()) {
-    $years[] = $row['year'];
+// LEFT JOIN: ยอดของพนักงานที่ถูกลบยังอยู่ในยอดรวม จึงต้องแสดงด้วยเพื่อให้ผลรวมเท่ากัน
+$stmt = $conn->prepare("SELECT s.user_id, u.username, SUM(s.amount) AS total
+                        FROM sales s LEFT JOIN users u ON u.id = s.user_id
+                        WHERE s.year = ?
+                        GROUP BY s.user_id, u.username
+                        ORDER BY total DESC");
+$stmt->bind_param("i", $selected_year);
+$stmt->execute();
+$employees = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+$stmt = $conn->prepare("SELECT product, SUM(amount) AS total FROM sales WHERE year = ? GROUP BY product ORDER BY total DESC, product");
+$stmt->bind_param("i", $selected_year);
+$stmt->execute();
+$products = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$conn->close();
+
+// 10 อันดับแรกไล่สีจากบน ที่เหลือไล่สีจากล่าง ให้ "ขายน้อย 10" สีไม่ซ้ำกัน
+foreach ($products as $i => &$p) {
+    $p['color'] = 'hsl(' . (($i < 10 ? $i : count($products) - 1 - $i) * 36 % 360) . ', 70%, 70%)';
+}
+unset($p);
+$product_views = [
+    'top' => ['ขายดี 10', array_slice($products, 0, 10)],
+    'low' => ['ขายน้อย 10', array_slice(array_reverse($products), 0, 10)],
+    'all' => ['ทั้งหมด', $products],
+];
+
+$slices = array_slice($products, 0, 5);
+if (count($products) > 5) {
+    $rest = array_slice($products, 5);
+    $slices[] = ['product' => 'อีก ' . count($rest) . ' รายการ', 'total' => array_sum(array_column($rest, 'total')), 'color' => '#A9ABC8'];
 }
 
-// ดึงข้อมูลยอดขายรวมรายเดือน รายไตรมาส และสินค้า ตามปีที่เลือก
-$sql = "SELECT month, quarter, product, SUM(amount) AS total_amount
-        FROM sales
-        WHERE year = $selected_year
-        GROUP BY month, quarter, product
-        ORDER BY month";
-$result = $conn->query($sql);
+$employee_colors = ['#BEEEA3', '#A3F0EA', '#A5A3F0', '#B7A3EC', '#A6EFA5', '#A3D8EE', '#A3EFC1', '#A3F0E3', '#EEB7A3', '#F0A3A3'];
 
-$monthly_data = [];
-$quarterly_data = [];
-$product_data = [];
+// การ์ดสรุป: ยอดรวมเทียบเฉพาะเดือนที่มีข้อมูลทั้งสองปี
+$cards = [];
+if ($now) {
+    $common = array_intersect_key($now, $before);
+    $compare = ['', "ไม่มีข้อมูลปี $prev_year ให้เทียบ"];
+    if ($common) {
+        $compare = change_text(array_sum($common), array_sum(array_intersect_key($before, $now)));
+        $compare[1] .= count($common) === count($now)
+            ? " จากช่วงเดียวกันปี $prev_year"
+            : ' เทียบ ' . month_range(array_keys($common)) . " กับปี $prev_year";
+    }
+    $cards[] = ['ยอดรวม ' . month_range(array_keys($now)) . " $selected_year", $total, $compare, null];
 
-if ($result && $result->num_rows > 0) {
-    while ($row = $result->fetch_assoc()) {
-        $month = $row['month'] ?? null;
-        $quarter = $row['quarter'] ?? null;
-        $product = $row['product'] ?? '';
-        $amount = $row['total_amount'] ?? 0;
-
-        // รวมข้อมูลรายเดือน
-        if (!is_null($month)) {
-            $monthly_data[$month] = ($monthly_data[$month] ?? 0) + $amount;
+    $latest = max(array_keys($now));
+    $best = array_search(max($now), $now);
+    foreach (['เดือนล่าสุดที่มีข้อมูล' => $latest, 'เดือนที่ขายดีที่สุด' => $best] as $label => $m) {
+        $name = MONTHS_SHORT[$m];
+        $compare = ['', "ไม่มีข้อมูล $name $prev_year ให้เทียบ"];
+        if (isset($before[$m])) {
+            $compare = change_text($now[$m], $before[$m]);
+            $compare[1] .= " จาก $name $prev_year";
         }
-
-        // รวมข้อมูลรายไตรมาส (ถ้ามีค่า)
-        if (!is_null($quarter)) {
-            $quarterly_data[$quarter] = ($quarterly_data[$quarter] ?? 0) + $amount;
-        }
-
-        // รวมข้อมูลรายสินค้า
-        if (!is_null($month)) {
-            $product_data[$product][$month] = $amount;
-        }
+        $cards[] = ["$label ($name)", $now[$m], $compare, $m];
     }
 }
+$missing = array_values(array_diff(range(1, 12), array_keys($now)));
 
-// ดึงยอดขายรวมของพนักงานแต่ละคนในปีที่เลือก
-$sql = "SELECT u.username AS employee_name, SUM(s.amount) AS total_sales
-        FROM sales s
-        JOIN users u ON s.user_id = u.id
-        WHERE s.year = ?
-        GROUP BY s.user_id
-        ORDER BY total_sales DESC";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $selected_year);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$employee_labels = [];
-$employee_sales = [];
-
-while ($row = $result->fetch_assoc()) {
-    $employee_labels[] = $row['employee_name'];
-    $employee_sales[] = $row['total_sales'];
-}
-
-// ดึงสินค้าขายดี/ขายไม่ดี 5 อันดับของปีที่เลือก
-$sql = "SELECT product, SUM(amount) AS total_sales
-        FROM sales
-        WHERE year = ?
-        GROUP BY product
-        ORDER BY total_sales DESC";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $selected_year);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$top_products = [];
-$bottom_products = [];
-
-while ($row = $result->fetch_assoc()) {
-    $top_products[] = $row;
-}
-
-// แยก 5 อันดับแรกและ 5 อันดับล่าง (ถ้ามีมากพอ)
-$top_10_products = array_slice($top_products, 0, 10);
-$bottom_10_products = array_slice(array_reverse($top_products), 0, 10);
-
-// ยอดขายรวมทั้งปี
-$total_sales_year = array_sum($monthly_data);
-
-// ดึงยอดขายรวมของพนักงานแต่ละคนในปีที่เลือก พร้อม user_id
-$sql = "SELECT u.id AS user_id, u.username AS employee_name, SUM(s.amount) AS total_sales
-        FROM sales s
-        JOIN users u ON s.user_id = u.id
-        WHERE s.year = ?
-        GROUP BY s.user_id
-        ORDER BY total_sales DESC";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $selected_year);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$employee_labels = [];
-$employee_sales = [];
-$employee_ids = []; // เพิ่ม array เก็บ user_id
-
-while ($row = $result->fetch_assoc()) {
-    $employee_ids[] = $row['user_id'];          // เก็บ user_id
-    $employee_labels[] = $row['employee_name']; // เก็บชื่อพนักงาน
-    $employee_sales[] = $row['total_sales'];    // ยอดขายรวม
-}
-
-$stmt->close();
-$conn->close();
+$page_title = 'ภาพรวมยอดขาย';
+$nav_active = 'dashboard.php';
 ?>
-
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <title>Dashboard</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <style>
-    /* เอฟเฟกต์เบลอพื้นหลังเมื่อเปิด modal */
-    .modal-backdrop.show {
-        backdrop-filter: blur(4px);
-    }
-
-    /* ปรับปุ่มปิดให้มี hover effect */
-    .btn-close:hover {
-        transform: scale(1.1);
-    }
-
-    /* ปรับความโค้งและเงาใน canvas */
-    #fullScreenChart {
-        border-radius: 8px;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        padding: 10px;
-        background-color: white;
-    }
+<?php include 'partials/head.php'; ?>
+<style>
+.kpi{padding:18px;flex:1 1 210px;gap:4px}
+.kpi h2{font-size:15px;font-weight:500;color:var(--mut)}
+.kpi .v{font-size:28px;font-weight:700;line-height:1.3;white-space:nowrap}.kpi .v span{font-size:14px;font-weight:500}
+.mini{display:flex;align-items:flex-end;gap:3px;height:44px}
+.mini span{width:18px;box-sizing:border-box;border:1px solid #3B99EE;border-bottom:0;border-radius:4px 4px 0 0;background:#A8D3FA}
+.mini span.p{border-color:#F4845F;background:#FDC6B5}
+.plot{position:relative;height:250px}.big .plot{height:60vh}
+.plot button{flex:1 1 0;min-width:0;padding:0;border:0;background:transparent;cursor:pointer}
+.yl span{position:absolute;right:0;transform:translateY(50%)}
+.grid{position:absolute;left:0;right:0;height:1px;background:var(--line)}
+.dot{position:absolute;width:10px;height:10px;margin:0 0 -7px -7px;border:2px solid var(--card);border-radius:50%;pointer-events:none}
+.xl div{flex:1 1 0;min-width:0;text-align:center;font-size:13px;color:var(--mut);white-space:nowrap}
+.key{display:flex;align-items:center;gap:7px}.key i{width:14px;height:3px;border-radius:2px}
+.emp{display:grid;grid-template-columns:128px minmax(0,1fr) 88px;align-items:center;gap:12px;min-height:44px;text-decoration:none;color:var(--ink)}
+.emp>:first-child{font-weight:500;overflow-wrap:anywhere}.emp>:last-child{text-align:right}
+.emp i{display:block;height:14px;border-radius:0 4px 4px 0}
+.mo{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mo>*{display:flex;flex-direction:column;justify-content:center;min-height:44px;box-sizing:border-box;padding:8px 4px;border-radius:8px;text-align:center;font-size:14px;background:var(--seg);color:var(--ink);text-decoration:none}
+.mo>div{background:var(--wb);color:var(--wt)}.mo small{font-size:13px}
+.leg{display:flex;align-items:center;gap:10px;min-height:28px;font-size:15px}
+.leg i{width:11px;height:11px;border-radius:50%}
+.prod{padding:7px 0;font-size:15px}
+.prod>div{height:6px;margin-top:4px;border-radius:3px;background:var(--seg)}.prod>div i{display:block;height:6px;border-radius:3px}
 </style>
-
 </head>
 <body>
-    <!-- Include Top Navbar -->
-    <?php include 'topnavbar.php'; ?>
-
-<div class="container mt-5">
-<h3 class="text-center mb-4">ยอดขายผู้แทน</h3>
-    <!-- ฟอร์มเลือกปี -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <form method="get" class="row align-items-center">
-                <div class="col-md-3">
-                    <label for="yearSelect" class="form-label fw-bold">เลือกปี:</label>
-                </div>
-                <div class="col-md-6">
-                    <select name="year" id="yearSelect" class="form-select" onchange="this.form.submit()">
-                        <?php foreach ($years as $year): ?>
-                            <option value="<?= $year ?>" <?= $year == $selected_year ? 'selected' : '' ?>><?= $year ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </form>
-            <!-- แสดงยอดขายรวมของปี -->
-            <div class="mt-3 text-center">
-                <h4 class="fw-bold text-success">
-                    ยอดขายรวมปี <?= $selected_year ?>: <?= number_format($total_sales_year, 2) ?> บาท
-                </h4>
-            </div>
-        </div>
-    </div>
-
-    <!-- 1. กราฟยอดขายพนักงาน -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h5 class="mb-0">ยอดขายพนักงาน ปี <?= $selected_year ?></h5>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="showFullScreenChart('employeeSalesChart')">
-                            <i class="fas fa-expand"></i> ขยาย
-                        </button>
-                    </div>
-                    <canvas id="employeeSalesChart" height="150"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 2. กราฟยอดขายตามช่วงเวลา -->
-    <div class="row mb-4">
-        <div class="col-md-6 mb-4">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title text-center">ยอดขายตามช่วงเวลา</h5>
-                    <div class="row align-items-center mb-3">
-                        <div class="col-8">
-                            <label for="timePeriodSelect" class="form-label mb-1">เลือกช่วงเวลา:</label>
-                            <select id="timePeriodSelect" class="form-select form-select-sm">
-                                <option value="monthly">รายเดือน</option>
-                                <option value="quarterly">รายไตรมาส</option>
-                            </select>
-                        </div>
-                        <div class="col-4 text-end mt-4">
-                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="showFullScreenChart('timePeriodChart')">
-                                <i class="fas fa-expand"></i> ขยาย
-                            </button>
-                        </div>
-                    </div>
-                    <canvas id="timePeriodChart"></canvas>
-                </div>
-            </div>
-        </div>
-
-        <!-- 3. กราฟ stacked bar ยอดขายสินค้า -->
-        <div class="col-md-6 mb-4">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title text-center">ยอดขายแยกตามสินค้า</h5>
-                    <div class="d-flex justify-content-end mb-3">
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="showFullScreenChart('productChart')">
-                            <i class="fas fa-expand"></i> ขยาย
-                        </button>
-                    </div>
-                    <canvas id="productChart" height="300"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 4. กราฟอันดับสินค้า -->
-    <div class="row mb-4">
-        <!-- ขายดี -->
-        <div class="col-md-6">
-            <div class="card shadow-sm p-3 h-100 position-relative">
-                <div class="d-flex justify-content-end mb-3">
-                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="showFullScreenChart('topProductsChart')">
-                        <i class="fas fa-expand"></i> ขยาย
-                    </button>
-                </div>
-                <h5 class="text-center">สินค้าขายดี 10 อันดับ</h5>
-                <canvas id="topProductsChart"></canvas>
-            </div>
-        </div>
-
-        <!-- ขายไม่ดี -->
-        <div class="col-md-6">
-            <div class="card shadow-sm p-3 h-100 position-relative">
-                <div class="d-flex justify-content-end mb-3">
-                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="showFullScreenChart('bottomProductsChart')">
-                        <i class="fas fa-expand"></i> ขยาย
-                    </button>
-                </div>
-                <h5 class="text-center">สินค้าขายไม่ดี 10 อันดับ</h5>
-                <canvas id="bottomProductsChart"></canvas>
-            </div>
-        </div>
+<?php include 'partials/nav.php'; ?>
+<main>
+<div class="hd" style="gap:12px">
+    <h1>ภาพรวมยอดขาย</h1>
+    <div style="display:flex;align-items:center;gap:18px">
+        <form method="get" style="padding:0!important"><label style="display:flex;align-items:center;gap:10px">ปี
+            <select name="year" class="sel" onchange="this.form.submit()">
+                <?php foreach ($years as $y): ?>
+                <option value="<?= $y ?>"<?= $y === $selected_year ? ' selected' : '' ?>><?= $y ?></option>
+                <?php endforeach; ?>
+            </select></label>
+            <noscript><button class="btn">ดู</button></noscript>
+        </form>
+        <span style="font-weight:500"><?= h($_SESSION['username'] ?? '') ?></span>
     </div>
 </div>
 
-<!-- Modal สำหรับแสดงกราฟเต็มจอ -->
-<div class="modal fade" id="chartModal" tabindex="-1" aria-labelledby="chartModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-sm-down">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-light border-0 rounded-top-4 px-4">
-                <h5 class="modal-title fw-bold fs-4" id="chartModalLabel">
-                    <i class="fas fa-chart-bar me-2 text-primary"></i> กราฟแบบขยาย
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="ปิด"></button>
-            </div>
-            <div class="modal-body p-3 bg-white">
-                <div class="w-100 rounded-3" style="height: 80vh; min-height: 300px;">
-                    <canvas id="fullScreenChart" style="width: 100%; height: 100%;"></canvas>
-                </div>
-            </div>
-        </div>
+<?php if (!$now): ?>
+<section class="card">
+    <h2>ไม่มีข้อมูลยอดขายปี <?= $selected_year ?></h2>
+    <div><a class="btn pri" href="manage_sales.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a></div>
+</section>
+<?php else: ?>
+<div class="row" style="align-items:flex-start">
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+
+<div class="row">
+<?php foreach ($cards as [$label, $value, [$class, $text], $m]): ?>
+<section class="card kpi">
+    <h2><?= $label ?></h2>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px">
+        <div class="v"><?= millions($value) ?> <span>ล้านบาท</span></div>
+        <?php if ($m === null): ?>
+        <svg id="spark" aria-hidden="true" viewBox="0 0 100 104" preserveAspectRatio="none" style="flex:none;width:72px;height:44px"></svg>
+        <?php elseif (isset($before[$m])): $scale = max($value, $before[$m], 1); ?>
+        <div class="mini" aria-hidden="true"><span class="p" style="height:<?= round($before[$m] / $scale * 44) ?>px"></span><span style="height:<?= round($value / $scale * 44) ?>px"></span></div>
+        <?php endif; ?>
     </div>
+    <div class="<?= $class ?>" style="font-size:14px;font-weight:500"><?= $text ?></div>
+</section>
+<?php endforeach; ?>
 </div>
 
+<section class="card" id="timeCard">
+    <div class="hd">
+        <div><h2>ยอดขายตามช่วงเวลา</h2><div class="sub">ล้านบาท ชี้หรือแตะที่กราฟเพื่อดูยอด</div></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <div class="seg" id="period"><button type="button" aria-pressed="true">รายเดือน</button><button type="button" aria-pressed="false">รายไตรมาส</button></div>
+            <button type="button" class="btn" id="expand">ขยาย</button>
+        </div>
+    </div>
+    <div aria-live="polite" class="num" style="display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px">
+        <strong id="selName" style="font-weight:600;min-width:40px"></strong>
+        <span class="key"><i style="background:#3B99EE"></i><span id="selNow"></span></span>
+        <span class="key"><i style="background:#F4845F"></i><span id="selBefore"></span></span>
+    </div>
+    <div style="display:flex;gap:10px">
+        <div class="plot yl" id="yl" style="flex:none;width:46px;white-space:nowrap;font-size:13px;color:var(--mut)"></div>
+        <div style="flex:1;min-width:0">
+            <div class="plot" style="border-bottom:1px solid var(--line2)">
+                <div id="grid"></div>
+                <svg id="lines" role="img" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+                <div id="hits" style="position:absolute;inset:0;display:flex"></div>
+                <div id="cursor" style="position:absolute;top:0;bottom:0;width:1px;background:var(--line2);pointer-events:none"></div>
+                <div id="dotBefore" class="dot" style="background:#F4845F"></div>
+                <div id="dotNow" class="dot" style="background:#3B99EE"></div>
+            </div>
+            <div class="xl" id="xl" style="display:flex;margin-top:8px"></div>
+        </div>
+    </div>
+</section>
+
+<div class="row">
+<section class="card" style="flex:3 1 400px">
+    <div><h2>ยอดขายตามพนักงาน</h2><div class="sub">บาท ปี <?= $selected_year ?> กดที่แถวเพื่อดูรายการ</div></div>
+    <div>
+    <?php $max = max(1, max(array_column($employees, 'total'))); foreach ($employees as $e): ?>
+        <a class="emp" href="sales_details.php?user_id=<?= (int) $e['user_id'] ?>&amp;year=<?= $selected_year ?>">
+            <span><?= $e['username'] === null ? 'ลบแล้ว (id ' . (int) $e['user_id'] . ')' : h($e['username']) ?></span>
+            <span><i style="width:<?= round(max(0, $e['total'] / $max * 100), 1) ?>%;background:<?= $employee_colors[$e['user_id'] % count($employee_colors)] ?>"></i></span>
+            <span class="num"><?= number_format($e['total']) ?></span>
+        </a>
+    <?php endforeach; ?>
+    </div>
+</section>
+
+<section class="card" style="flex:2 1 240px">
+    <div><h2>ข้อมูลที่บันทึกแล้ว</h2><div class="sub">ปี <?= $selected_year ?></div></div>
+    <div class="mo">
+    <?php foreach (MONTHS_SHORT as $m => $name): ?>
+        <?php if (isset($now[$m])): ?>
+        <a href="sales_by_month.php?year=<?= $selected_year ?>&amp;month=<?= $m ?>" title="ดูยอดขายสินค้าเดือนนี้"><span><?= $name ?></span><small>มีข้อมูล</small></a>
+        <?php else: ?>
+        <div><span><?= $name ?></span><small>ไม่มี</small></div>
+        <?php endif; ?>
+    <?php endforeach; ?>
+    </div>
+    <div style="font-size:15px"><?= $missing
+        ? 'ยังไม่มียอดขายเดือน ' . month_range($missing) . ' ยอดรวมในหน้านี้จึงนับเฉพาะ ' . month_range(array_keys($now))
+        : 'มีข้อมูลครบทั้ง 12 เดือน' ?></div>
+    <a class="btn pri" href="manage_sales.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a>
+</section>
+</div>
+</div>
+
+<div class="rc" style="flex:1 1 max(300px, 23%);min-width:0;display:flex;flex-direction:column;gap:16px">
+<section class="card">
+    <div><h2>สัดส่วนสินค้า</h2><div class="sub">ปี <?= $selected_year ?></div></div>
+    <div style="position:relative;width:190px;height:190px;align-self:center">
+        <svg role="img" aria-label="สัดส่วนยอดขายตามสินค้า" viewBox="0 0 42 42" style="width:100%;height:100%">
+        <?php $sum = 0; foreach ($slices as $s): $pct = $total > 0 ? $s['total'] / $total * 100 : 0; $len = max(0.1, $pct - 0.7); ?>
+            <circle cx="21" cy="21" r="15.915" fill="none" stroke="<?= $s['color'] ?>" stroke-width="5" stroke-dasharray="<?= round($len, 2) ?> <?= round(100 - $len, 2) ?>" stroke-dashoffset="<?= round(25 - $sum, 2) ?>"></circle>
+        <?php $sum += $pct; endforeach; ?>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:26px;font-weight:700;line-height:1.2"><?= millions($total) ?></span><span class="sub">ล้านบาท</span></div>
+    </div>
+    <div>
+    <?php foreach ($slices as $s): ?>
+        <div class="leg"><i style="background:<?= $s['color'] ?>"></i><span style="flex:1"><?= h($s['product']) ?></span><span class="num" style="font-weight:600"><?= number_format($total > 0 ? $s['total'] / $total * 100 : 0, 1) ?>%</span></div>
+    <?php endforeach; ?>
+    </div>
+</section>
+
+<section class="card">
+    <div><h2>ยอดขายตามสินค้า</h2><div class="sub">บาท ปี <?= $selected_year ?></div></div>
+    <a href="sales_products.php?year=<?= $selected_year ?>" style="display:flex;align-items:center;min-height:44px">ดูรายเดือนของแต่ละสินค้า</a>
+    <div class="seg" id="prodTabs">
+    <?php foreach ($product_views as $key => [$label]): ?>
+        <button type="button" data-view="<?= $key ?>" aria-pressed="<?= $key === 'top' ? 'true' : 'false' ?>" style="flex:1 1 auto;padding:0 8px"><?= $label ?></button>
+    <?php endforeach; ?>
+    </div>
+    <?php foreach ($product_views as $key => [, $list]): $max = max(1, max(array_column($list, 'total'))); ?>
+    <div id="prod-<?= $key ?>"<?= $key === 'top' ? '' : ' hidden' ?>>
+        <?php foreach ($list as $p): ?>
+        <div class="prod"><span style="display:flex;justify-content:space-between;gap:10px"><span><?= h($p['product']) ?></span><span class="num"><?= number_format($p['total']) ?></span></span><div><i style="width:<?= round(max(0.6, $p['total'] / $max * 100), 2) ?>%;background:<?= $p['color'] ?>"></i></div></div>
+        <?php endforeach; ?>
+    </div>
+    <?php endforeach; ?>
+</section>
+</div>
+</div>
+
+<script src="js/charts.js?v=<?= filemtime('js/charts.js') ?>"></script>
 <script>
-    // แปลงข้อมูลจาก PHP มาเป็น JavaScript object
-    const monthlyData = <?= json_encode($monthly_data) ?>;
-    const quarterlyData = <?= json_encode($quarterly_data) ?>;
-    const productData = <?= json_encode($product_data) ?>;
-    const top10Products = <?= json_encode($top_10_products) ?>;
-    const bottom10Products = <?= json_encode($bottom_10_products) ?>;
+(() => {
+    const YEAR = <?= $selected_year ?>, PREV = <?= $prev_year ?>;
+    const now = toList(<?= json_encode((object) $now) ?>), before = toList(<?= json_encode((object) $before) ?>);
+    // ไตรมาสที่ไม่ครบ 3 เดือน ต้องบอกว่ารวมเดือนไหน
+    const partial = (v, q) => {
+        const have = quarterMonths(v, q);
+        return have.length && have.length < 3 ? ` (ยังไม่ครบ: เฉพาะ ${have.join(' ')})` : '';
+    };
 
-    // ป้ายกำกับเดือนและไตรมาส
-    const monthLabels = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-                         'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-    const shortMonthLabels = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-    const quarterLabels = ['ไตรมาส 1', 'ไตรมาส 2', 'ไตรมาส 3', 'ไตรมาส 4'];
+    const scale = max => {
+        const raw = Math.max(max, 1) / 3, mag = 10 ** Math.floor(Math.log10(raw));
+        const step = [1, 2, 5, 10].find(k => k * mag >= raw) * mag;
+        const last = Math.ceil(max / step) * step || step;
+        return { step, last, top: max > last * 0.95 ? last * 1.1 : last };
+    };
 
-    // กราฟยอดขายตามช่วงเวลา (รายเดือน/รายไตรมาส)
-    const ctxTime = document.getElementById('timePeriodChart').getContext('2d');
-    const timePeriodChart = new Chart(ctxTime, {
-        type: 'line',
-        data: {
-            labels: monthLabels,
-            datasets: [{
-                label: 'ยอดขายรายเดือน',
-                data: Array.from({ length: 12 }, (_, i) => monthlyData[i + 1] || 0),
-                borderColor: 'rgba(75,192,192,1)',
-                fill: false,
-                tension: 0.3  // ทำให้เส้นโค้ง
-            }]
-        }
-    });
+    let quarterly = false, A, B, names, top;
 
-    const ctxProduct = document.getElementById('productChart').getContext('2d');
-    const productNames = Object.keys(productData);
-
-    const productChart = new Chart(ctxProduct, {
-        type: 'bar',
-        data: {
-            labels: monthLabels, // ["ม.ค.", "ก.พ.", ..., "ธ.ค."]
-            datasets: productNames.map((product, i) => ({
-                label: product,
-                data: Array.from({ length: 12 }, (_, m) => productData[product][m + 1] || 0),
-                // สีพาสเทล
-                backgroundColor: `hsl(${(i * 360 / productNames.length)}, 50%, 80%)`,
-                borderColor: `hsl(${(i * 360 / productNames.length)}, 50%, 70%)`,
-                borderWidth: 1
-            }))
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: {
-                    position: 'top',
-                    labels: {
-                        boxWidth: 12,
-                        font: { size: 10 }
-                    }
-                },
-                tooltip: {
-                    mode: 'index',
-                    intersect: false,
-                    callbacks: {
-                        label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toLocaleString('th-TH') + ' บาท'
-                    }
-                }
-            },
-            interaction: {
-                mode: 'nearest',
-                axis: 'x',
-                intersect: false
-            },
-            scales: {
-                x: { stacked: true },
-                y: {
-                    stacked: true,
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => value.toLocaleString('th-TH') + ' บาท'
-                    }
-                }
-            },
-            onClick: (event, elements) => {
-                if (elements.length > 0) {
-                    const monthIndex = elements[0].index; // ตำแหน่งเดือนที่คลิก (0-11)
-                    const monthNumber = monthIndex + 1;   // แปลงเป็น 1-12
-                    const year = <?= $selected_year ?>;   // ดึงค่าปีจาก PHP
-
-                    // ไปหน้าแสดงสินค้าของเดือนนั้น
-                    window.location.href = `sales_by_month.php?year=${year}&month=${monthNumber}`;
-                }
-            }
-        }
-    });
-
-    // กราฟเปลี่ยนระหว่างรายเดือนและรายไตรมาส
-    document.getElementById('timePeriodSelect').addEventListener('change', function () {
-        const period = this.value;
-
-        if (period === 'monthly') {
-            timePeriodChart.data.labels = monthLabels;
-            timePeriodChart.data.datasets[0].label = 'ยอดขายรายเดือน';
-            timePeriodChart.data.datasets[0].data = Array.from({ length: 12 }, (_, i) => monthlyData[i + 1] || 0);
-        } else {
-            timePeriodChart.data.labels = quarterLabels;
-            timePeriodChart.data.datasets[0].label = 'ยอดขายรายไตรมาส';
-            timePeriodChart.data.datasets[0].data = [1, 2, 3, 4].map(q => quarterlyData[q] || 0);
-        }
-
-        timePeriodChart.update();
-    });
-
-    //กราฟอันดับ
-    function getColorPalette(count) {
-        return Array.from({length: count}, (_, i) => `hsl(${i * 360 / count}, 70%, 70%)`);
+    function pick(i) {
+        $('selName').textContent = names[i];
+        $('selNow').textContent = `${YEAR}: ${fmt(A[i])}` + (quarterly ? partial(now, i) : '');
+        $('selBefore').textContent = `${PREV}: ${fmt(B[i])}` + (quarterly ? partial(before, i) : '');
+        const x = (i + 0.5) / A.length * 100 + '%';
+        $('cursor').style.left = x;
+        [['dotNow', A], ['dotBefore', B]].forEach(([id, v]) => {
+            $(id).hidden = v[i] === null;
+            $(id).style.left = x;
+            $(id).style.bottom = v[i] / top * 100 + '%';
+        });
     }
 
-   // กราฟสินค้าขายดี
-    const ctxTop = document.getElementById('topProductsChart').getContext('2d');
-    new Chart(ctxTop, {
-        type: 'bar',
-        data: {
-            labels: top10Products.map(item => item.product),
-            datasets: [{
-                label: 'ยอดขาย (บาท)',
-                data: top10Products.map(item => item.total_sales),
-                backgroundColor: getColorPalette(top10Products.length),
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => new Intl.NumberFormat('th-TH').format(value) + ' บาท'
-                    }
-                }
-            }
+    function draw() {
+        A = quarterly ? quarters(now) : now;
+        B = quarterly ? quarters(before) : before;
+        names = quarterly ? QUARTERS : MONTHS;
+        const s = scale(Math.max(...A, ...B));
+        top = s.top;
+        let labels = '', grid = '';
+        for (let k = 0; k * s.step <= s.last * 1.001; k++) {
+            const bottom = k * s.step / top * 100;
+            labels += `<span style="bottom:${bottom}%">${axis(k * s.step)}</span>`;
+            grid += `<div class="grid" style="bottom:${bottom}%"></div>`;
         }
-    });
-
-    // กราฟสินค้าขายไม่ดี
-    const ctxBottom = document.getElementById('bottomProductsChart').getContext('2d');
-    new Chart(ctxBottom, {
-        type: 'bar',
-        data: {
-            labels: bottom10Products.map(item => item.product),
-            datasets: [{
-                label: 'ยอดขาย (บาท)',
-                data: bottom10Products.map(item => item.total_sales),
-                backgroundColor: getColorPalette(bottom10Products.length),
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => new Intl.NumberFormat('th-TH').format(value) + ' บาท'
-                    }
-                }
-            }
-        }
-    });     
-
-
-    
-        // รับค่า user_id และ ปีจาก PHP
-        const employeeIds = <?= json_encode($employee_ids) ?>;
-        const selectedYear = <?= json_encode($selected_year) ?>;
-
-        // ฟังก์ชันสุ่มสีพาสเทล (ของเดิม)
-        function getRandomPastelColor() {
-            const hue = Math.floor(Math.random() * 360);
-            const saturation = 70;
-            const lightness = 70;
-            return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
-        }
-
-        // สร้าง array สี
-        const employeeColors = <?= json_encode($employee_labels) ?>.map(() => getRandomPastelColor());
-
-        // สร้างกราฟแท่ง
-        const employeeSalesCtx = document.getElementById('employeeSalesChart').getContext('2d');
-        const employeeSalesChart = new Chart(employeeSalesCtx, {
-            type: 'bar',
-            data: {
-                labels: <?= json_encode($employee_labels) ?>,
-                datasets: [{
-                    label: 'ยอดขายรวม (บาท)',
-                    data: <?= json_encode($employee_sales) ?>,
-                    backgroundColor: employeeColors.map(c => c.replace('hsl', 'hsla').replace(')', ', 0.7)')),
-                    borderColor: employeeColors.map(c => c.replace('hsl', 'hsla').replace(')', ', 1)')),
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value) {
-                                return new Intl.NumberFormat('th-TH').format(value) + ' บาท';
-                            }
-                        }
-                    }
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                return context.dataset.label + ': ' + context.formattedValue + ' บาท';
-                            }
-                        }
-                    }
-                },
-                // เพิ่ม event onClick
-                onClick: function(evt, elements) {
-                    if (elements.length > 0) {
-                        const chartElement = elements[0];
-                        const index = chartElement.index;
-                        const userId = employeeIds[index];
-                        if (userId) {
-                            const url = `sales_details.php?user_id=${userId}&year=${selectedYear}`;
-                            window.location.href = url;
-                        }
-                    }
-                }
-            }
-        });
-    
-    let fullScreenChartInstance;
-
-    function showFullScreenChart(originalChartId) {
-        const originalChart = Chart.getChart(originalChartId);
-        if (!originalChart) return;
-
-        // ทำลายอินสแตนซ์เก่า
-        if (fullScreenChartInstance) {
-            fullScreenChartInstance.destroy();
-        }
-
-        const ctx = document.getElementById('fullScreenChart').getContext('2d');
-
-        // สร้างสำเนา config เพื่อไม่กระทบต้นฉบับ
-        const clonedData = JSON.parse(JSON.stringify(originalChart.data));
-        const clonedOptions = JSON.parse(JSON.stringify(originalChart.options || {}));
-
-        // ปรับขนาด legend, tooltip, title, ticks ให้อ่านง่ายบนหน้าจอใหญ่
-        clonedOptions.plugins = clonedOptions.plugins || {};
-        clonedOptions.plugins.legend = {
-            display: true,
-            position: 'top',
-            labels: {
-                font: {
-                    size: 16
-                }
-            }
-        };
-        clonedOptions.plugins.tooltip = {
-            mode: 'index',
-            intersect: false,
-            bodyFont: {
-                size: 16
-            },
-            callbacks: originalChart.options.plugins?.tooltip?.callbacks || {}
-        };
-        clonedOptions.plugins.title = {
-            display: true,
-            text: originalChart.options.plugins?.title?.text || 'กราฟ',
-            font: {
-                size: 20,
-                weight: 'bold'
-            },
-            padding: {
-                top: 10,
-                bottom: 20
-            }
-        };
-
-        // ปรับแกน
-        if (clonedOptions.scales) {
-            if (clonedOptions.scales.x?.ticks) {
-                clonedOptions.scales.x.ticks.font = { size: 14 };
-            }
-            if (clonedOptions.scales.y?.ticks) {
-                clonedOptions.scales.y.ticks.font = { size: 14 };
-            }
-        }
-
-        clonedOptions.maintainAspectRatio = false;
-        clonedOptions.responsive = true;
-
-        // สร้างกราฟใหม่
-        fullScreenChartInstance = new Chart(ctx, {
-            type: originalChart.config.type,
-            data: clonedData,
-            options: clonedOptions
-        });
-
-        const modal = new bootstrap.Modal(document.getElementById('chartModal'));
-        modal.show();
+        $('yl').innerHTML = labels;
+        $('grid').innerHTML = grid;
+        $('lines').setAttribute('aria-label', `ยอดขาย${quarterly ? 'รายไตรมาส' : 'รายเดือน'}ปี ${YEAR} เทียบกับปี ${PREV}`);
+        $('lines').innerHTML = paths(B, top, '#F4845F', 0.1) + paths(A, top, '#3B99EE', 0.16);
+        $('xl').innerHTML = names.map(n => `<div>${n}</div>`).join('');
+        $('hits').replaceChildren(...names.map((n, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.setAttribute('aria-label', `${n} ${YEAR} ${fmt(A[i])} ${PREV} ${fmt(B[i])} บาท`);
+            ['mouseenter', 'focus', 'click'].forEach(ev => b.addEventListener(ev, () => pick(i)));
+            return b;
+        }));
+        pick(A.indexOf(Math.max(...A)));
     }
 
-    document.getElementById('chartModal').addEventListener('shown.bs.modal', () => {
-        setTimeout(() => {
-            if (fullScreenChartInstance) {
-                fullScreenChartInstance.resize();
-            }
-        }, 200); // รอ modal เปิดก่อนเล็กน้อย
-    });
+    segmented($('period'), i => { quarterly = i === 1; draw(); });
+    segmented($('prodTabs'), (_, btn) => $('prodTabs').querySelectorAll('button').forEach(b => { $('prod-' + b.dataset.view).hidden = b !== btn; }));
+    expandable($('timeCard'), $('expand'));
+
+    $('spark').innerHTML = paths(now, scale(Math.max(...now)).top, '#3B99EE', 0.16);
+    draw();
+})();
 </script>
-
-<!-- เชื่อมต่อกับ Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
-
+<?php endif; ?>
+</main>
 </body>
 </html>

@@ -1,0 +1,71 @@
+/* Martha Group Sales: สีและสไตล์กลาง ใส่ data-theme="dark" ที่ <html> เพื่อเปิดธีมมืด */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap');
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai','Noto Sans Thai',sans-serif;font-size:16px;line-height:1.5}
+a{color:var(--link)}a:hover{color:var(--ink)}
+button,input,select{font:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #F2A900;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;font-size:15px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:14px}
+.t th,.t td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
+.t thead th{background:var(--th);color:var(--tht);font-size:14px;font-weight:600;border-bottom:0}
+.t tbody th{font-weight:600}
+.t tbody tr:nth-child(even) td,.t tbody tr:nth-child(even) th{background:var(--zb)}
+.t tbody tr:hover td,.t tbody tr:hover th{background:var(--seg)}
+.t tfoot td,.t tfoot th{background:var(--tf);border-bottom:0;font-size:16px}
+@media (max-width:1120px){.tn{order:3;flex-basis:100%!important}.tl{display:none}}
+@media (max-width:945px){.fc{order:-1;flex-direction:row!important;flex-wrap:wrap;align-items:flex-start}.fc>*{flex:1 1 280px}}
+@media (max-width:640px){.tn svg{display:none}.tn a{padding:0 5px!important;font-size:14px;flex:1 0 auto!important;justify-content:center}}
+:root{--pn:#E6E4FC;--th:#DAD5FA;--tht:#37317A;--zb:#FAF9FF;--tf:#E9E7FA;--upb:#DDF3EA;--dnb:#FBE4DF;--bg:#EDECFA;--card:#FFFFFF;--side:#F9F8FF;--ink:#25244D;--mut:#5C5B82;--line:#E7E5F5;--line2:#8E8BB5;--seg:#E9E7FA;--acc:#6A3FE0;--link:#5B35C9;--up:#0B6B4F;--dn:#A8321F;--wb:#FFF3CF;--wt:#5E4308;--wl:#B98A1E;color-scheme:light}
+[data-theme="dark"]{--pn:#33315F;--th:#3D3A74;--tht:#E6E2FF;--zb:#2A2D4F;--tf:#33335F;--upb:#1F4039;--dnb:#4A2A33;--bg:#1A1C36;--card:#262947;--side:#20223F;--ink:#F2F2FC;--mut:#B5B7D6;--line:#383B60;--line2:#7578A6;--seg:#1A1C36;--acc:#7A50EC;--link:#C3B2FF;--up:#6FDDB4;--dn:#FF9F90;--wb:#443B26;--wt:#FFE3A0;--wl:#C9A24A;color-scheme:dark}
+
+
+@media (max-width:380px){.tn a{font-size:13px;padding:0 2px!important}}
+@media (max-width:700px){.tw{min-width:0!important}.tm,.tm tbody,.tm tfoot{display:block}.tm thead{display:none}.tm tr{display:grid;align-items:center;gap:8px 12px;padding:14px;border-bottom:1px solid var(--line)}.tm tbody tr:nth-child(even){background:var(--zb)}.tm tfoot tr{background:var(--tf);border:0}.tm td,.tm th{padding:0!important;border:0!important;background:none!important}}
+@media (max-width:700px){.team tr{grid-template-columns:minmax(0,1fr) auto}.team tbody td:nth-child(3),.team tbody td:nth-child(4){grid-column:1/-1}.team tbody td:nth-child(4)>div{justify-content:stretch!important}.team td:nth-child(4) a{flex:1}.team tfoot td:nth-child(n+3){display:none}
+.ent tr{grid-template-columns:28px minmax(0,1fr) auto}.ent tbody td:nth-child(4){grid-column:1/3}.ent tfoot td:nth-child(n+4){display:none}
+.mon tr{grid-template-columns:54px repeat(2,minmax(0,1fr))}.mon td:nth-child(4){grid-column:2}.mon td:nth-child(2)::before,.prc td:nth-child(3)::before{content:attr(data-label);display:block;font-size:13px;color:var(--mut)}.mon td:nth-child(3)::before,.prc td:nth-child(4)::before{content:attr(data-label);display:block;font-size:13px;color:var(--mut)}.mon td:nth-child(4):not(:has(br))::before,.prc td:nth-child(5)::before{content:'ส่วนต่าง';display:block;font-size:13px;font-weight:400;color:var(--mut)}.mon td:has(>br){display:none}
+.prc tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 6px}.prc tbody td:nth-child(1){grid-column:1;grid-row:1}.prc tbody th{grid-column:1/3;grid-row:1;padding-left:40px!important}.prc td:nth-child(6){grid-column:3;grid-row:1}.prc td:nth-child(3){text-align:left!important}.prc td:nth-child(n+3):nth-child(-n+5){grid-row:2;font-size:14px}}
+@media (max-width:640px){header+main{padding:16px 12px!important}section,form{padding:16px!important}.pb{grid-template-columns:minmax(0,1fr) auto!important}.pb>:nth-child(2){grid-column:1/-1;order:3}.xl>div:first-child:nth-last-child(12)~div:nth-child(even){visibility:hidden}.pd{order:-1}}
+@media (min-width:641px) and (max-width:1000px){.ms{grid-template-columns:repeat(6,minmax(0,1fr))!important}.rc{flex-direction:row!important;align-items:flex-start}.rc>*{flex:1 1 0}}
+
+/* หน้าเข้าสู่ระบบ */
+@media (max-width:920px){.lp{flex:0 0 100%!important;padding:24px 24px 0!important;gap:16px!important}.lh{margin-top:12px!important;font-size:26px!important}.la{max-width:340px!important;align-self:flex-end;margin-top:-40px}}
+@media (max-width:640px){.lp{padding-bottom:24px!important}.la{display:none!important}}
+
+/* ส่วนที่ใช้ซ้ำทุกหน้า (ในแบบเป็น inline style) */
+[hidden]{display:none!important}
+.top{background:var(--side);border-bottom:1px solid var(--line)}
+.top>div{max-width:2200px;margin:0 auto;padding:10px 24px;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}
+.brand{font-size:19px;font-weight:700;white-space:nowrap}.brand span{font-weight:500;color:var(--mut)}
+.tn{flex:1 1 0;min-width:0;display:flex;gap:4px;overflow-x:auto}
+.nb{display:flex;align-items:center;gap:9px;box-sizing:border-box;min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--ink);text-decoration:none;white-space:nowrap;cursor:pointer;flex:none}
+.nb svg{flex:none}
+.nb[aria-current]{background:var(--acc);color:#fff;font-weight:600}
+main{max-width:2200px;margin:0 auto;padding:24px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:26px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:16px}
+.hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.card{background:var(--card);border-radius:16px;padding:20px;box-sizing:border-box;min-width:0;display:flex;flex-direction:column;gap:14px}
+.card h2{margin:0;font-size:18px;font-weight:600}
+.sub{font-size:14px;color:var(--mut)}
+.num{font-variant-numeric:tabular-nums}
+.sel{min-height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;padding:0 16px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink);font-weight:500;white-space:nowrap;text-decoration:none;cursor:pointer}
+.btn.pri,.btn.pri:hover{border:0;background:var(--acc);color:#fff;font-weight:600}
+.seg{display:flex;padding:3px;border-radius:9px;background:var(--seg)}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--ink);white-space:nowrap;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--card)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.big{position:fixed;inset:0;z-index:6;overflow:auto;border-radius:0}
+/* 925–1000px: .rc เป็นแนวนอนแล้วแต่ยังอยู่คอลัมน์ขวา จึงล้น ให้ลงมาเต็มแถว */
+@media (min-width:641px) and (max-width:1000px){.rc{flex-basis:100%!important}}
+.btn.del{border:0;background:#B3261E;color:#fff;font-weight:600}
+.btn:disabled{color:var(--mut);cursor:default}
+.ic{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
+.fld{display:flex;flex-direction:column;gap:6px}.fld label{font-weight:500}
+.inp{width:100%;box-sizing:border-box;min-height:46px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink)}
+.flash{padding:12px 16px;border-radius:10px;font-weight:500}.flash.up{background:var(--upb)}.flash.dn{background:var(--dnb)}
+dialog{width:calc(100% - 32px);max-width:440px;margin-top:90px;padding:0;border:0;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 16px 40px rgba(20,18,60,.28)}
+dialog::backdrop{background:rgba(18,17,44,.55)}
+dialog form{padding:24px;display:flex;flex-direction:column;gap:16px}
+dialog h2{margin:0;font-size:20px;font-weight:600;line-height:1.4}
+dialog .act{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}

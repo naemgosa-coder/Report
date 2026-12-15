@@ -35,21 +35,31 @@ if (isset($_GET['delete_id'])) {
     }
 }
 
-// แก้ไขพนักงาน
-if (isset($_POST['edit_user'])) {
-    $user_id = $_POST['user_id'];
-    $username = $_POST['username'];
-    
-    // อัปเดตข้อมูลผู้ใช้
-    $sql = "UPDATE users SET username = ? WHERE id = ?";
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("si", $username, $user_id);
-    if ($stmt->execute()) {
-        $success_message = "ข้อมูลพนักงานได้รับการอัปเดต";
-    } else {
-        $error_message = "เกิดข้อผิดพลาด: " . $conn->error;
+    // แก้ไขพนักงาน (ชื่อ + รหัสผ่าน)
+    if (isset($_POST['edit_user'])) {
+        $user_id = $_POST['user_id'];
+        $username = $_POST['username'];
+        $new_password = $_POST['new_password'];
+
+        if (!empty($new_password)) {
+            // เปลี่ยนรหัสผ่าน
+            $sql = "UPDATE users SET username = ?, password = ? WHERE id = ?";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("ssi", $username, $new_password, $user_id);
+        } else {
+            // ไม่เปลี่ยนรหัสผ่าน
+            $sql = "UPDATE users SET username = ? WHERE id = ?";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param("si", $username, $user_id);
+        }
+
+        if ($stmt->execute()) {
+            $success_message = "ข้อมูลพนักงานได้รับการอัปเดต";
+        } else {
+            $error_message = "เกิดข้อผิดพลาด: " . $conn->error;
+        }
     }
-}
+
 
 // แสดงข้อมูลพนักงานที่มีบทบาทเป็น 'sales' เท่านั้น
 $sql = "SELECT * FROM users WHERE role = 'sales'";
@@ -175,6 +185,11 @@ $result = $conn->query($sql);
                                                                         <label for="username" class="form-label">ชื่อผู้ใช้</label>
                                                                         <input type="text" class="form-control" name="username" value="<?= htmlspecialchars($row['username']) ?>" required>
                                                                     </div>
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label">รหัสผ่านใหม่ (ไม่เปลี่ยนให้เว้นว่าง)</label>
+                                                                        <input type="password" class="form-control" name="new_password">
+                                                                    </div>
+
                                                                     <button type="submit" name="edit_user" class="btn btn-primary">บันทึกการแก้ไข</button>
                                                                 </form>
                                                             </div>

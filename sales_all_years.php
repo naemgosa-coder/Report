@@ -385,20 +385,6 @@ $avg_per_year  = $year_count > 0 ? $all_time_total / $year_count : 0;
                     }
                 }
             },
-            // คลิกที่จุด/เส้นของเดือน → ถ้าต้องการจะลิงก์ไปหน้า sales_by_month ก็ทำตรงนี้
-           /* onClick: (event, elements) => {
-                if (elements.length > 0) {
-                    const element = elements[0];
-                    const year   = multiYearChart.data.datasets[element.datasetIndex].year;
-                    const monthIndex = element.index; // 0–11
-                    const month = monthIndex + 1;
-
-                    // ตัวอย่าง: กระโดดไปหน้าแสดงรายละเอียดยอดขายเดือนนั้นๆ ของปีนั้น
-                    // (ถ้าไม่ต้องการ ให้ลบส่วนนี้ออกได้)
-                    window.location.href =
-                        "sales_by_month_ss.php?user_id=<?= $user_id ?>&year=" + year + "&month=" + month;
-                }
-            }*/
         }
     });
 
