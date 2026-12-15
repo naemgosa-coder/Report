@@ -49,3 +49,34 @@ function show_flash(): void
         echo '<div class="flash ' . $type . '" role="status">' . h($text) . '</div>';
     }
 }
+
+/** คืน true ถ้ารหัสถูก รองรับรหัสเดิมที่ยังไม่ได้แปลงเป็น hash */
+function check_password(string $password, string $stored): bool
+{
+    // shortcut: ยังรับรหัสแบบเดิมที่ไม่ได้เข้ารหัส ลบบรรทัดนี้ได้เมื่อรัน tools/hash_passwords.php บนเว็บจริงแล้ว
+    if (password_get_info($stored)['algo'] === null) {
+        return $stored !== '' && hash_equals($stored, $password);
+    }
+    return password_verify($password, $stored);
+}
+
+/** แปลงรหัสเป็น hash ตอนล็อกอินสำเร็จ ถ้าแปลงไม่ได้ให้ใช้รหัสเดิมต่อ ห้ามทำให้ล็อกอินล้มเหลว */
+function upgrade_password(mysqli $conn, int $user_id, string $password, string $stored): void
+{
+    if (!password_needs_rehash($stored, PASSWORD_DEFAULT)) {
+        return;
+    }
+    try {
+        // คอลัมน์สั้นกว่านี้ ฐานข้อมูลบางตัวจะตัดท้าย hash ทิ้งเงียบ ๆ แล้วล็อกอินไม่ได้อีกเลย
+        $length = $conn->query("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password'")->fetch_column();
+        if ($length < 255) {
+            return;
+        }
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $stmt = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
+        $stmt->bind_param("si", $hash, $user_id);
+        $stmt->execute();
+    } catch (Throwable $e) {
+        error_log('upgrade_password: ' . $e->getMessage());
+    }
+}

@@ -1,12 +1,7 @@
 <?php
-session_start();
-include 'db.php';
-
-// ตรวจสอบการเข้าสู่ระบบ
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'sales') {
-    header("Location: login.php");
-    exit();
-}
+require 'partials/auth.php';
+require_role('sales');
+require 'db.php';
 
 $user_id = $_SESSION['user_id'];
 $year = isset($_GET['year']) ? intval($_GET['year']) : date("Y");
@@ -21,7 +16,7 @@ $thai_months = [
 $sql = "SELECT year, month, product, SUM(amount) AS total_sales 
         FROM sales 
         WHERE user_id = ? AND year = ?
-        GROUP BY month, product 
+        GROUP BY year, month, product 
         ORDER BY month ASC";
 $stmt = $conn->prepare($sql);
 $stmt->bind_param("ii", $user_id, $year);

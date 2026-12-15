@@ -76,3 +76,47 @@ function clean_sale($month, $product, $amount): array|string
     }
     return [$m, intdiv($m + 2, 3), $product, number_format($value, 2, '.', '')];
 }
+
+/** ปีที่มีข้อมูลในฐานข้อมูล รวมกับปีที่ระบุ เรียงจากใหม่ไปเก่า */
+function sales_years(mysqli $conn, int ...$extra): array
+{
+    $years = array_column($conn->query("SELECT DISTINCT year FROM sales")->fetch_all(MYSQLI_ASSOC), 'year');
+    $years = array_unique([...array_map('intval', $years), ...$extra]);
+    rsort($years);
+    return $years;
+}
+
+/** [สินค้า => [เดือน => ยอด]] ของปีนั้น เรียงจากยอดรวมมากไปน้อย */
+function product_months(mysqli $conn, int $year): array
+{
+    $stmt = $conn->prepare("SELECT product, month + 0 AS m, SUM(amount) AS total FROM sales WHERE year = ? GROUP BY product, month ORDER BY product, m");
+    $stmt->bind_param("i", $year);
+    $stmt->execute();
+    $products = [];
+    foreach ($stmt->get_result() as $row) {
+        // ฐานข้อมูลไม่แยกตัวพิมพ์เล็กใหญ่ จึงรวมชื่อให้ตรงกันก่อนใช้เป็น key
+        $products[mb_strtoupper(trim($row['product']))][(int) $row['m']] = (float) $row['total'];
+    }
+    uasort($products, fn($a, $b) => array_sum($b) <=> array_sum($a));
+    return $products;
+}
+
+/** 10 อันดับแรกไล่สีจากบน ที่เหลือไล่สีจากล่าง ให้ "ขายน้อย 10" สีไม่ซ้ำกัน */
+function product_color(int $rank, int $count): string
+{
+    return 'hsl(' . (($rank < 10 ? $rank : $count - 1 - $rank) * 36 % 360) . ', 70%, 70%)';
+}
+
+/** สีประจำตัวพนักงาน คงที่ต่อคนทุกหน้า */
+function employee_color(int $user_id): string
+{
+    $colors = ['#BEEEA3', '#A3F0EA', '#A5A3F0', '#B7A3EC', '#A6EFA5', '#A3D8EE', '#A3EFC1', '#A3F0E3', '#EEB7A3', '#F0A3A3'];
+    return $colors[$user_id % count($colors)];
+}
+
+/** 1234 => "+1,234" และ -1234 => "−1,234" */
+function signed(float $v, int $decimals = 0): string
+{
+    $v = round($v, $decimals);
+    return ($v > 0 ? '+' : ($v < 0 ? '−' : '')) . number_format(abs($v), $decimals);
+}

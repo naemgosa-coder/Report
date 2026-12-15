@@ -46,3 +46,11 @@ const expandable = (card, btn) => {
     btn.addEventListener('click', () => set(!card.classList.contains('big')));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && card.classList.contains('big')) set(false); });
 };
+
+// เพดานแกนของกราฟแท่ง เช่น 9.99 ล้าน => 10 ล้าน
+const niceTop = max => {
+    const step = 10 ** Math.floor(Math.log10(Math.max(max, 1))) / 2;
+    return Math.max(1, Math.ceil(max / step)) * step;
+};
+
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

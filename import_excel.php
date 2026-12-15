@@ -5,7 +5,7 @@ require 'db.php';
 require 'partials/sales.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Location: manage_sales.php');
+    header('Location: manage_users.php');
     exit();
 }
 

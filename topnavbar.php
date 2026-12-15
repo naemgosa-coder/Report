@@ -47,7 +47,6 @@
     </style>
 </head>
 <body>
-<?php session_start(); ?>
 
 <!-- Navbar -->
 <nav class="navbar navbar-expand-lg navbar-dark shadow-sm fixed-top" style="background-color: #1d1ca1;">
@@ -99,7 +98,7 @@
                     <li class="nav-item d-flex align-items-center">
                         <i class="fas fa-user-circle me-2 text-white" style="font-size: 1.2rem;"></i>
                         <span class="navbar-text text-white me-3">
-                            <?= ($_SESSION['username']) ?>
+                            <?= h($_SESSION['username']) ?>
                         </span>
                     </li>
                 <?php endif; ?>

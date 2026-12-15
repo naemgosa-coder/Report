@@ -1,11 +1,7 @@
 <?php
-session_start();
-include 'db.php';
-
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
-}
+require 'partials/auth.php';
+require_role('admin');
+require 'db.php';
 
 $user_id = isset($_GET['user_id']) ? intval($_GET['user_id']) : 0;
 $year = isset($_GET['year']) ? intval($_GET['year']) : date('Y');

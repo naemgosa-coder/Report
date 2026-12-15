@@ -82,9 +82,7 @@ if ($username === false) {
 $employee_name = $username === false ? "พนักงานที่ถูกลบแล้ว (id $user_id)" : $username;
 
 // ปีที่มีข้อมูล + ปีนี้และปีหน้า เพื่อให้เริ่มบันทึกปีใหม่ได้
-$years = array_map('intval', array_column($conn->query("SELECT DISTINCT year FROM sales")->fetch_all(MYSQLI_ASSOC), 'year'));
-$years = array_unique([...$years, $selected_year, $this_year, $this_year + 1]);
-rsort($years);
+$years = sales_years($conn, $selected_year, $this_year, $this_year + 1);
 $product_names = array_column($conn->query("SELECT product FROM sales GROUP BY product ORDER BY SUM(amount) DESC")->fetch_all(MYSQLI_ASSOC), 'product');
 $conn->close();
 
@@ -109,7 +107,7 @@ $icon = fn($d) => '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 2
 $close = '<button type="button" class="ic" data-close aria-label="ปิด">' . $icon('M6 6l12 12M18 6L6 18') . '</button>';
 
 $page_title = "ยอดขายของ $employee_name";
-$nav_active = 'manage_sales.php';
+$nav_active = 'manage_users.php';
 ?>
 <!DOCTYPE html>
 <html lang="th">
@@ -140,7 +138,7 @@ main{gap:18px}.row{gap:18px}
 <body>
 <?php include 'partials/nav.php'; ?>
 <main>
-<a href="manage_sales.php?year=<?= $selected_year ?>" style="align-self:flex-start;display:flex;align-items:center;min-height:44px">กลับไปหน้าพนักงาน</a>
+<a href="manage_users.php?year=<?= $selected_year ?>" style="align-self:flex-start;display:flex;align-items:center;min-height:44px">กลับไปหน้าพนักงาน</a>
 <div class="hd" style="gap:12px">
     <div><h1><?= $username === false ? '' : 'ยอดขายของ ' ?><?= h($employee_name) ?></h1><div class="num" style="color:var(--mut)">รวมปี <?= $selected_year ?>: <?= number_format(array_sum($by_month), 2) ?> บาท</div></div>
     <form method="get" style="padding:0!important">

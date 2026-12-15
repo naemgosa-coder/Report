@@ -1,12 +1,7 @@
 <?php
-session_start();
-include 'db.php';
-
-// ตรวจสอบสิทธิ์ผู้บริหาร
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
-    header('Location: login.php');
-    exit();
-}
+require 'partials/auth.php';
+require_role('admin');
+require 'db.php';
 
 // รับ user_id ที่ต้องการดูจากพารามิเตอร์
 $user_id = isset($_GET['user_id']) ? intval($_GET['user_id']) : 0;

@@ -7,11 +7,7 @@ require 'partials/sales.php';
 $selected_year = isset($_GET['year']) ? intval($_GET['year']) : (int) date("Y");
 $prev_year = $selected_year - 1;
 
-$years = array_map('intval', array_column($conn->query("SELECT DISTINCT year FROM sales ORDER BY year DESC")->fetch_all(MYSQLI_ASSOC), 'year'));
-if (!in_array($selected_year, $years, true)) {
-    $years[] = $selected_year;
-    rsort($years);
-}
+$years = sales_years($conn, $selected_year);
 
 $now = monthly_totals($conn, $selected_year);
 $before = monthly_totals($conn, $prev_year);
@@ -33,9 +29,8 @@ $stmt->execute();
 $products = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $conn->close();
 
-// 10 อันดับแรกไล่สีจากบน ที่เหลือไล่สีจากล่าง ให้ "ขายน้อย 10" สีไม่ซ้ำกัน
 foreach ($products as $i => &$p) {
-    $p['color'] = 'hsl(' . (($i < 10 ? $i : count($products) - 1 - $i) * 36 % 360) . ', 70%, 70%)';
+    $p['color'] = product_color($i, count($products));
 }
 unset($p);
 $product_views = [
@@ -49,8 +44,6 @@ if (count($products) > 5) {
     $rest = array_slice($products, 5);
     $slices[] = ['product' => 'อีก ' . count($rest) . ' รายการ', 'total' => array_sum(array_column($rest, 'total')), 'color' => '#A9ABC8'];
 }
-
-$employee_colors = ['#BEEEA3', '#A3F0EA', '#A5A3F0', '#B7A3EC', '#A6EFA5', '#A3D8EE', '#A3EFC1', '#A3F0E3', '#EEB7A3', '#F0A3A3'];
 
 // การ์ดสรุป: ยอดรวมเทียบเฉพาะเดือนที่มีข้อมูลทั้งสองปี
 $cards = [];
@@ -133,7 +126,7 @@ $nav_active = 'dashboard.php';
 <?php if (!$now): ?>
 <section class="card">
     <h2>ไม่มีข้อมูลยอดขายปี <?= $selected_year ?></h2>
-    <div><a class="btn pri" href="manage_sales.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a></div>
+    <div><a class="btn pri" href="manage_users.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a></div>
 </section>
 <?php else: ?>
 <div class="row" style="align-items:flex-start">
@@ -192,7 +185,7 @@ $nav_active = 'dashboard.php';
     <?php $max = max(1, max(array_column($employees, 'total'))); foreach ($employees as $e): ?>
         <a class="emp" href="sales_details.php?user_id=<?= (int) $e['user_id'] ?>&amp;year=<?= $selected_year ?>">
             <span><?= $e['username'] === null ? 'ลบแล้ว (id ' . (int) $e['user_id'] . ')' : h($e['username']) ?></span>
-            <span><i style="width:<?= round(max(0, $e['total'] / $max * 100), 1) ?>%;background:<?= $employee_colors[$e['user_id'] % count($employee_colors)] ?>"></i></span>
+            <span><i style="width:<?= round(max(0, $e['total'] / $max * 100), 1) ?>%;background:<?= employee_color($e['user_id']) ?>"></i></span>
             <span class="num"><?= number_format($e['total']) ?></span>
         </a>
     <?php endforeach; ?>
@@ -213,7 +206,7 @@ $nav_active = 'dashboard.php';
     <div style="font-size:15px"><?= $missing
         ? 'ยังไม่มียอดขายเดือน ' . month_range($missing) . ' ยอดรวมในหน้านี้จึงนับเฉพาะ ' . month_range(array_keys($now))
         : 'มีข้อมูลครบทั้ง 12 เดือน' ?></div>
-    <a class="btn pri" href="manage_sales.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a>
+    <a class="btn pri" href="manage_users.php?year=<?= $selected_year ?>">ไปบันทึกยอดขาย</a>
 </section>
 </div>
 </div>

@@ -1,12 +1,7 @@
 <?php
-session_start();
-include 'db.php';
-
-// ตรวจสอบว่าผู้ใช้เป็นพนักงาน (sales) หรือไม่
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'sales') {
-    header('Location: login.php');
-    exit();
-}
+require 'partials/auth.php';
+require_role('sales');
+require 'db.php';
 
 // ดึงข้อมูลยอดขายของพนักงานที่ล็อกอินอยู่
 $user_id = $_SESSION['user_id'];

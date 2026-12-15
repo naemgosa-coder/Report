@@ -1,11 +1,7 @@
 <?php
-include 'db.php';
-session_start();
-
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
-}
+require 'partials/auth.php';
+require_role('admin');
+require 'db.php';
 
 $year = isset($_GET['year']) ? intval($_GET['year']) : date('Y');
 $month = isset($_GET['month']) ? intval($_GET['month']) : date('n');
