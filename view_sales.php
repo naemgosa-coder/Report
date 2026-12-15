@@ -2,312 +2,70 @@
 require 'partials/auth.php';
 require_role('sales');
 require 'db.php';
+require 'partials/sales.php';
 
-// ดึงข้อมูลยอดขายเฉพาะของพนักงานขายที่ล็อกอิน
-$user_id = $_SESSION['user_id'];
+$by_year = employee_months($conn, $_SESSION['user_id']);
+$conn->close();
 
-// ดึงยอดขายทั้งหมดในแต่ละปี
-$sql_yearly_sales = "SELECT year, SUM(amount) AS total_sales FROM sales WHERE user_id = ? GROUP BY year ORDER BY year DESC";
-$stmt_yearly_sales = $conn->prepare($sql_yearly_sales);
-$stmt_yearly_sales->bind_param("i", $user_id);
-$stmt_yearly_sales->execute();
-$yearly_sales_result = $stmt_yearly_sales->get_result();
+$years = array_keys($by_year);
+$totals = array_map('array_sum', $by_year);
+$max = max([1, ...$totals]);
 
-// ดึงยอดขายทั้งหมด
-$sql_total_sales = "SELECT SUM(amount) AS total_sales FROM sales WHERE user_id = ?";
-$stmt_total_sales = $conn->prepare($sql_total_sales);
-$stmt_total_sales->bind_param("i", $user_id);
-$stmt_total_sales->execute();
-$total_sales_result = $stmt_total_sales->get_result();
-$stmt_yearly_sales->close();
-$stmt_total_sales->close();
-
-// แปลงไตรมาสเป็นเดือน
-$quarter_to_month = [
-    '1' => 'ไตรมาส 1',
-    '2' => 'ไตรมาส 2',
-    '3' => 'ไตรมาส 3',
-    '4' => 'ไตรมาส 4'
+// [หัวข้อ, ชื่อคอลัมน์แรก, [ชื่อแถว => เดือนที่รวม]]
+$tables = [
+    ['ยอดขายรายเดือน', 'เดือน', array_combine(MONTHS_FULL, array_map(fn($m) => [$m], range(1, 12)))],
+    ['ยอดขายรายไตรมาส', 'ไตรมาส', ['ไตรมาส 1' => [1, 2, 3], 'ไตรมาส 2' => [4, 5, 6], 'ไตรมาส 3' => [7, 8, 9], 'ไตรมาส 4' => [10, 11, 12]]],
 ];
 
-// ดึงยอดขายรายเดือนของพนักงาน
-$sql_monthly_sales = "SELECT year, month, SUM(amount) AS total_amount 
-                      FROM sales 
-                      WHERE user_id = ? 
-                      GROUP BY year, month 
-                      ORDER BY year DESC, month ASC";
-$stmt_monthly_sales = $conn->prepare($sql_monthly_sales);
-$stmt_monthly_sales->bind_param("i", $user_id);
-$stmt_monthly_sales->execute();
-$monthly_sales_result = $stmt_monthly_sales->get_result();
-$stmt_monthly_sales->close();
-
-// แปลงเลขเดือนเป็นชื่อไทย
-$month_names = [
-    1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน',
-    5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม',
-    9 => 'กันยายน', 10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม'
-];
-
+$page_title = 'ข้อมูลยอดขายของคุณ';
+$nav_active = 'view_sales.php';
 ?>
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <title>ดูข้อมูลยอดขาย</title>
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="css/bootstrap.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
-    <!-- Favicons -->
-    <link href="assets/img/ma2.png" rel="icon">
-    <link href="assets/img/ma2.png" rel="apple-touch-icon">
-
-    <!-- ลิงค์ของตาราง -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.10.0/css/all.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.1/font/bootstrap-icons.css" rel="stylesheet">
-
-
-    <!-- ไลบารี่ไอคอน -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.10.0/css/all.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.1/font/bootstrap-icons.css" rel="stylesheet">
-
-
-    <!-- Google Fonts -->
-    <link href="https://fonts.gstatic.com" rel="preconnect">
-    <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Nunito:300,300i,400,400i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
-
-
-    <!-- Template Main CSS File -->
-    <link href="assets/css/style.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.10.0/css/all.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.1/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="//cdn.datatables.net/1.13.4/css/jquery.dataTables.min.css" rel="stylesheet">
-    <!-- จบลิงค์ของตาราง -->
+<?php include 'partials/head.php'; ?>
+<style>
+main{gap:18px}.row{gap:18px}.card{padding:24px}.card h2{font-size:20px;line-height:1.4}
+.r{text-align:right!important}.t b{font-weight:600}.t tbody th{white-space:nowrap}.t small{display:block;font-size:13px;color:var(--mut)}
+.yr{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:8px 16px;min-height:60px}
+.yr>span:nth-child(2){height:14px;border-radius:4px;background:var(--seg)}.yr i{display:block;height:14px;border-radius:4px}
+@media (max-width:640px){.yr{grid-template-columns:52px minmax(0,1fr) auto;padding:10px 0}.yr>span:nth-child(2){grid-column:1/-1;order:4}.t th,.t td{padding:12px 8px}}
+</style>
 </head>
 <body>
-<?php include 'topnavbar.php'; ?>
-
-<div class="container mt-5">
-
-    <!--  กล่องแสดงยอดขายรวม -->
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <h2 class="mb-4">ข้อมูลยอดขายของคุณ</h2>
-                    <h4 class="fw-bold text-dark mb-0">
-                        ยอดขายรวมทั้งหมด: <?= number_format($total_sales_result->fetch_assoc()['total_sales'], 2) ?> บาท
-                    </h4>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!--  ตารางยอดขายรายเดือน -->
-<div class="row mb-5">
-    <div class="col-md-12">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h5 class="mb-3">ข้อมูลยอดขายรายเดือน</h5>
-                <div class="table-responsive">
-                     <table id="tabledata2" class="table table-striped table-bordered">
-                        <thead style="font-size: small;">
-                            <tr>
-                                <th>ปี</th>
-                                <th>เดือน</th>
-                                <th>ยอดขาย (บาท)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if ($monthly_sales_result->num_rows > 0): ?>
-                                <?php while ($row = $monthly_sales_result->fetch_assoc()): ?>
-                                    <tr>
-                                        <td><?= htmlspecialchars($row['year']) ?></td>
-                                        <td><?= $month_names[intval($row['month'])] ?></td>
-                                        <td><?= number_format($row['total_amount'], 2) ?> บาท</td>
-                                    </tr>
-                                <?php endwhile; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="3" class="text-center">ไม่มีข้อมูลยอดขายรายเดือน</td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
+<?php include 'partials/nav.php'; ?>
+<main>
+<div><h1>ข้อมูลยอดขายของคุณ</h1><div class="num" style="color:var(--mut)">รวมทั้งหมด <?= number_format(array_sum($totals), 2) ?> บาท</div></div>
+<?php if (!$by_year): ?>
+<section class="card"><h2>ยังไม่มีข้อมูลยอดขายของคุณ</h2></section>
+<?php else: ?>
+<section class="card" style="gap:8px">
+    <h2>ยอดขายรายปี</h2>
+    <?php foreach ($years as $i => $y): ?>
+    <div class="yr num"><b><?= $y ?></b><span><i style="width:<?= round(max(0, $totals[$y] / $max * 100), 2) ?>%;background:<?= year_color($i) ?>"></i></span><span class="r"><?= number_format($totals[$y], 2) ?> บาท</span><a class="btn" href="sales_details_by_year.php?year=<?= $y ?>" aria-label="ดูรายการปี <?= $y ?>">ดูรายการ</a></div>
+    <?php endforeach; ?>
+</section>
+<div class="row" style="align-items:flex-start">
+<?php foreach ($tables as [$title, $column, $rows]): ?>
+<section class="card" style="flex:1 1 460px">
+    <div><h2><?= $title ?></h2><div class="sub">บาท</div></div>
+    <div style="overflow-x:auto"><table class="t" style="min-width:<?= 90 + 100 * count($years) ?>px">
+        <thead><tr><th scope="col"><?= $column ?></th><?php foreach ($years as $y): ?><th scope="col" class="r"><?= $y ?></th><?php endforeach; ?></tr></thead>
+        <tbody>
+        <?php foreach ($rows as $name => $months): ?>
+        <tr><th scope="row"><?= $name ?></th>
+            <?php foreach ($years as $y): $have = array_intersect_key($by_year[$y], array_flip($months)); ?>
+            <td class="r"<?= $have ? '' : ' style="color:var(--mut)"' ?>><?= $have ? number_format(array_sum($have), 2) : 'ไม่มีข้อมูล' ?><?= $have && count($have) < count($months) ? '<small>ยังไม่ครบ: เฉพาะ ' . month_range(array_keys($have)) . '</small>' : '' ?></td>
+            <?php endforeach; ?>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><th scope="row"><b>รวม</b></th><?php foreach ($years as $y): ?><td class="r"><b style="font-size:15px"><?= number_format($totals[$y], 2) ?></b></td><?php endforeach; ?></tr></tfoot>
+    </table></div>
+</section>
+<?php endforeach; ?>
 </div>
-
-  <!--  ตารางยอดขายตามปี -->
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <h5 class="mb-3">ยอดขายรวมแยกตามปี</h5>
-                    <div class="table-responsive">
-                        <table id="tabledata" class="table table-striped table-bordered">
-                            <thead style="font-size: small;">
-                                <tr>
-                                    <th>ปี</th>
-                                    <th>ยอดขายรวม (บาท)</th>
-                                    <th>ดูข้อมูล</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php if ($yearly_sales_result->num_rows > 0): ?>
-                                    <?php while ($row = $yearly_sales_result->fetch_assoc()): ?>
-                                        <tr>
-                                            <td><?= htmlspecialchars($row['year']) ?></td>
-                                            <td><?= number_format($row['total_sales'], 2) ?> บาท</td>
-                                            <td>
-                                                <a href="sales_details_by_year.php?year=<?= $row['year'] ?>" class="btn btn-sm btn-info">
-                                                    ดูข้อมูล
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    <?php endwhile; ?>
-                                <?php else: ?>
-                                    <tr>
-                                        <td colspan="3" class="text-center">ไม่มีข้อมูลยอดขาย</td>
-                                    </tr>
-                                <?php endif; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ตารางยอดขายตามไตรมาส -->
-    <div class="row mb-5">
-        <div class="col-md-12">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <h5 class="mb-3">ข้อมูลยอดขายตามไตรมาส</h5>
-                    <div class="table-responsive">
-                        <table id="tabledata1" class="table table-striped table-bordered">
-                            <thead style="font-size: small;">
-                                <tr>
-                                    <th>ปี</th>
-                                    <th>ไตรมาส</th>
-                                    <th>ยอดขาย (บาท)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php
-                                $sql_quarterly_sales = "SELECT year, quarter, SUM(amount) AS total_amount
-                                                        FROM sales
-                                                        WHERE user_id = ?
-                                                        GROUP BY year, quarter
-                                                        ORDER BY year DESC, quarter ASC";
-                                $stmt_quarterly_sales = $conn->prepare($sql_quarterly_sales);
-                                $stmt_quarterly_sales->bind_param("i", $user_id);
-                                $stmt_quarterly_sales->execute();
-                                $quarterly_sales_result = $stmt_quarterly_sales->get_result();
-                                $stmt_quarterly_sales->close();
-
-                                if ($quarterly_sales_result->num_rows > 0):
-                                    while ($row = $quarterly_sales_result->fetch_assoc()):
-                                ?>
-                                    <tr>
-                                        <td><?= htmlspecialchars($row['year']) ?></td>
-                                        <td><?= $quarter_to_month[$row['quarter']] ?></td>
-                                        <td><?= number_format($row['total_amount'], 2) ?> บาท</td>
-                                    </tr>
-                                <?php endwhile; else: ?>
-                                    <tr>
-                                        <td colspan="3" class="text-center">ไม่มีข้อมูลยอดขายตามไตรมาส</td>
-                                    </tr>
-                                <?php endif; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    
-</div> <!-- /.container -->
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="//cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
-  
-    <script type="text/javascript" charset="utf-8">
-        $(document).ready(function() {
-        $('#tabledata').dataTable( {
-        "oLanguage": {
-        "sLengthMenu": "แสดง _MENU_ ข้อมูล",
-        "sZeroRecords": "ไม่พบข้อมูล",
-        "sInfo": "แสดง _START_ ถึง _END_ ของ _TOTAL_ ข้อมูล",
-        "sInfoEmpty": "แสดง 0 ถึง 0 ของ 0 ข้อมูล",
-        "sInfoFiltered": "(จากข้อมูลทั้งหมด _MAX_ ข้อมูล)",
-        "sSearch": "ค้นหา :",
-        "aaSorting" :[[0,'desc']],
-        "oPaginate": {
-        "sFirst":    "หน้าแรก",
-        "sPrevious": "ก่อนหน้า",
-        "sNext":     "ถัดไป",
-        "sLast":     "หน้าสุดท้าย"
-        },
-        }
-        } );
-        } );
-    </script>
-    <script type="text/javascript" charset="utf-8">
-        $(document).ready(function() {
-        $('#tabledata1').dataTable( {
-        "oLanguage": {
-        "sLengthMenu": "แสดง _MENU_ ข้อมูล",
-        "sZeroRecords": "ไม่พบข้อมูล",
-        "sInfo": "แสดง _START_ ถึง _END_ ของ _TOTAL_ ข้อมูล",
-        "sInfoEmpty": "แสดง 0 ถึง 0 ของ 0 ข้อมูล",
-        "sInfoFiltered": "(จากข้อมูลทั้งหมด _MAX_ ข้อมูล)",
-        "sSearch": "ค้นหา :",
-        "aaSorting" :[[0,'desc']],
-        "oPaginate": {
-        "sFirst":    "หน้าแรก",
-        "sPrevious": "ก่อนหน้า",
-        "sNext":     "ถัดไป",
-        "sLast":     "หน้าสุดท้าย"
-        },
-        }
-        } );
-        } );
-    </script>
-
-    <script type="text/javascript" charset="utf-8">
-        $(document).ready(function() {
-        $('#tabledata2').dataTable( {
-        "oLanguage": {
-        "sLengthMenu": "แสดง _MENU_ ข้อมูล",
-        "sZeroRecords": "ไม่พบข้อมูล",
-        "sInfo": "แสดง _START_ ถึง _END_ ของ _TOTAL_ ข้อมูล",
-        "sInfoEmpty": "แสดง 0 ถึง 0 ของ 0 ข้อมูล",
-        "sInfoFiltered": "(จากข้อมูลทั้งหมด _MAX_ ข้อมูล)",
-        "sSearch": "ค้นหา :",
-        "aaSorting" :[[0,'desc']],
-        "oPaginate": {
-        "sFirst":    "หน้าแรก",
-        "sPrevious": "ก่อนหน้า",
-        "sNext":     "ถัดไป",
-        "sLast":     "หน้าสุดท้าย"
-        },
-        }
-        } );
-        } );
-    </script>
-
+<?php endif; ?>
+</main>
 </body>
 </html>

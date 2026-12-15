@@ -120,3 +120,46 @@ function signed(float $v, int $decimals = 0): string
     $v = round($v, $decimals);
     return ($v > 0 ? '+' : ($v < 0 ? '−' : '')) . number_format(abs($v), $decimals);
 }
+
+/** ชื่อพนักงาน รวมคนที่ถูกลบไปแล้ว */
+function employee_name(mysqli $conn, int $user_id): string
+{
+    $stmt = $conn->prepare("SELECT username FROM users WHERE id = ?");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $name = $stmt->get_result()->fetch_column();
+    return $name === false ? "พนักงานที่ถูกลบแล้ว (id $user_id)" : $name;
+}
+
+/** [ปี => [เดือน => ยอด]] ของพนักงานหนึ่งคน เฉพาะเดือนที่มีรายการ ปีใหม่อยู่ก่อน */
+function employee_months(mysqli $conn, int $user_id): array
+{
+    $stmt = $conn->prepare("SELECT year, month + 0 AS m, SUM(amount) AS total FROM sales WHERE user_id = ? GROUP BY year, month ORDER BY year DESC, m");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $years = [];
+    foreach ($stmt->get_result() as $row) {
+        $years[(int) $row['year']][(int) $row['m']] = (float) $row['total'];
+    }
+    return $years;
+}
+
+/** [สินค้า => [ปี => ยอด]] ของพนักงานหนึ่งคน เรียงจากยอดรวมทุกปีมากไปน้อย */
+function employee_products(mysqli $conn, int $user_id): array
+{
+    $stmt = $conn->prepare("SELECT product, year, SUM(amount) AS total FROM sales WHERE user_id = ? GROUP BY product, year");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $products = [];
+    foreach ($stmt->get_result() as $row) {
+        $products[mb_strtoupper(trim($row['product']))][(int) $row['year']] = (float) $row['total'];
+    }
+    uasort($products, fn($a, $b) => array_sum($b) <=> array_sum($a));
+    return $products;
+}
+
+/** สีของปี นับจากปีล่าสุด สองสีแรกตรงกับกราฟหน้าภาพรวม */
+function year_color(int $index): string
+{
+    return ['#3B99EE', '#F4845F', '#2DAA7F', '#9A6BE8', '#D9A21B', '#E0609A'][$index % 6];
+}
